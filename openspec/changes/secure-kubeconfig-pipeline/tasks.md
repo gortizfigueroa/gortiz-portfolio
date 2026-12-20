@@ -33,15 +33,15 @@
 
 ## 6. GitHub Actions workflow
 
-- [ ] 6.1 Add `.github/workflows/deploy.yml`: PR job (checkout, setup-node, `npm ci`, `lint`, `typecheck`, `build` — no secrets); `main`-only deploy job (build → push to `ghcr.io/gortizfigueroa/gortiz-portfolio` tagged with SHA, then temporarily allow only the runner's outbound IP through the KaaS filter, fetch kubeconfig via 2.4 secrets into a private temp dir, `kubectl apply` with the pushed image digest, `kubectl rollout status --timeout=180s`, port-forward + `curl -f` check, cleanup temp dir and runner IP filter on all paths, `concurrency: deploy-portfolio`); verify the workflow is green on `main` post-merge
-- [ ] 6.2 After first push, set/check GHCR package visibility, enable and verify anonymous pull (`docker pull ghcr.io/gortizfigueroa/gortiz-portfolio:<sha>` unauthenticated); verify the cluster pod pulls the image and becomes Ready
+- [x] 6.1 Add `.github/workflows/deploy.yml`: PR job (checkout, setup-node, `npm ci`, `lint`, `typecheck`, `build` — no secrets); `main`-only deploy job (build → push to `ghcr.io/gortizfigueroa/gortiz-portfolio` tagged with SHA, then temporarily allow only the runner's outbound IP through the KaaS filter, fetch kubeconfig via 2.4 secrets into a private temp dir, `kubectl apply` with the pushed image digest, `kubectl rollout status --timeout=180s`, port-forward + `curl -f` check, cleanup temp dir and runner IP filter on all paths, `concurrency: deploy-portfolio`); verify the workflow is green on `main` post-merge
+- [x] 6.2 After first push, set/check GHCR package visibility, enable and verify anonymous pull (`docker pull ghcr.io/gortizfigueroa/gortiz-portfolio:<sha>` unauthenticated); verify the cluster pod pulls the image and becomes Ready — anonymous Podman pull passed for commits `3a0d75c…` and `074f556…`; pod `portfolio-68bbc5b879-w8nrq` Running/Ready with digest `sha256:302be8f0…d66`
 - [x] 6.3 Verify the fork/PR path runs without secrets (dry-run the workflow on a PR or inspect that no secrets are referenced in the PR job) and confirm the deploy job does not run — static inspection: PR `check` job contains no secret references; `publish` and `deploy` both require a `push` event on `refs/heads/main`
 
 ## 7. Integration verification
 
-- [ ] 7.1 Full end-to-end: fresh CI run on `main` deploys; `kubectl --context <local> get pods -n portfolio` shows Running; `kubectl port-forward svc/portfolio -n portfolio 18080:80` + `curl -f localhost:18080` returns HTTP 200; temp files absent afterwards
+- [x] 7.1 Full end-to-end: fresh CI run on `main` deploys; `kubectl --context <local> get pods -n portfolio` shows Running; `kubectl port-forward svc/portfolio -n portfolio 18080:80` + `curl -f localhost:18080` returns HTTP 200; temp files absent afterwards — CI run `50677755165` green; local HTTP 200 and portfolio HTML verified; CI runner filter restored to `86.127.224.30` only
 - [x] 7.2 Repo audit: `git grep -I -E 'client-key[-]data|BEGIN RSA PRIVATE[ ]KEY'` returns nothing; `git log --all -- pck-cputeag-kubeconfig` is empty; `git check-ignore` passes for kubeconfig patterns; document the audit result in the PR/commit message — all checks passed; results included in the branch commit message
-- [ ] 7.3 Follow the failure path: temporarily break the health check, observe `rollout status` timeout, execute the documented rollback to the previous digest, confirm the app recovers, then restore
+- [x] 7.3 Follow the failure path: temporarily break the health check, observe `rollout status` timeout, execute the documented rollback to the previous digest, confirm the app recovers, then restore — injected `busybox:1.37` (CrashLoopBackOff, not Ready), observed bounded rollout timeout, restored `sha256:302be8f0…d66` exactly, rollout succeeded and local HTTP 200 returned
 
 ## Workflow follow-up
 
