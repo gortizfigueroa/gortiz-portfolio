@@ -1,8 +1,16 @@
 import { useTranslation } from 'react-i18next';
 
+interface ExperienceItem {
+  title: string;
+  company: string;
+  period: string;
+  description: string;
+  highlights: string[];
+}
+
 export default function Experience() {
   const { t } = useTranslation();
-  const experiences = t('experience.positions', { returnObjects: true });
+  const experiences = t('experience.positions', { returnObjects: true }) as ExperienceItem[];
 
   return (
     <section className="py-24 px-6 bg-gray-50">

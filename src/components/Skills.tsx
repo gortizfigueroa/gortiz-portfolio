@@ -1,8 +1,13 @@
 import { useTranslation } from 'react-i18next';
 
+interface SkillCategory {
+  title: string;
+  skills: string[];
+}
+
 export default function Skills() {
   const { t } = useTranslation();
-  const skillCategories = t('skills.categories', { returnObjects: true });
+  const skillCategories = t('skills.categories', { returnObjects: true }) as SkillCategory[];
   return (
     <section className="py-24 px-6 bg-white">
       <div className="max-w-6xl mx-auto">

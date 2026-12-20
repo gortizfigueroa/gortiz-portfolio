@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
-import { BookOpen, Code } from 'lucide-react';
+import { BookOpen, Code, type LucideIcon } from 'lucide-react';
 
-const iconMap: Record<string, any> = {
+const iconMap: Record<string, LucideIcon> = {
     BookOpen,
     Code
 };

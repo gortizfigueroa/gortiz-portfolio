@@ -1,7 +1,13 @@
 import { useTranslation } from 'react-i18next';
-import { Award, TrendingUp, Users, Shield, Globe, Zap } from 'lucide-react';
+import { Award, TrendingUp, Users, Shield, Globe, Zap, type LucideIcon } from 'lucide-react';
 
-const iconMap: Record<string, any> = {
+interface Achievement {
+  color: string;
+  title: string;
+  description: string;
+}
+
+const iconMap: Record<string, LucideIcon> = {
   Users,
   Globe,
   Shield,
@@ -19,14 +25,14 @@ const colorClasses: Record<string, { bg: string; icon: string; border: string; h
 
 export default function Achievements() {
   const { t } = useTranslation();
-  const achievements = t('achievements.items', { returnObjects: true });
+  const achievements = t('achievements.items', { returnObjects: true }) as Achievement[];
   return (
     <section className="py-24 px-6 bg-slate-50">
       <div className="max-w-6xl mx-auto">
         <h2 className="text-5xl font-bold mb-16 text-slate-900">{t('achievements.title')}</h2>
 
         <div className="grid md:grid-cols-2 gap-8">
-          {achievements.map((achievement: any, index: number) => {
+          {achievements.map((achievement, index) => {
             const Icon = iconMap[achievement.color === 'emerald' ? 'Users' : achievement.color === 'blue' ? 'Globe' : achievement.color === 'rose' ? 'Shield' : 'Zap'];
             const colors = colorClasses[achievement.color];
 

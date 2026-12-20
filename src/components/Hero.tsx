@@ -1,7 +1,7 @@
 import { ArrowDown, Linkedin, Mail, Globe, Globe as GlobeIcon, FileText, Share2, X, Copy, Check, MessageCircle } from 'lucide-react';
 import QRCode from 'react-qr-code';
 import { useTranslation } from 'react-i18next';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, type SVGProps } from 'react';
 import '../i18n'; // Import the i18n configuration
 import { APP_CONFIG } from '../config';
 
@@ -33,25 +33,25 @@ export default function Hero() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const GithubIcon = (props: any) => (
+  const GithubIcon = (props: SVGProps<SVGSVGElement>) => (
     <svg viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6" {...props}>
       <path d="M12 .5a12 12 0 00-3.79 23.4c.6.11.82-.26.82-.58v-2.02c-3.34.73-4.04-1.61-4.04-1.61-.55-1.4-1.35-1.77-1.35-1.77-1.1-.75.08-.74.08-.74 1.22.09 1.86 1.25 1.86 1.25 1.08 1.85 2.84 1.32 3.53 1.01.11-.78.42-1.32.76-1.62-2.66-.3-5.46-1.33-5.46-5.92 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.17 0 0 1.01-.32 3.3 1.23a11.4 11.4 0 016 0c2.28-1.55 3.29-1.23 3.29-1.23.66 1.65.24 2.87.12 3.17.77.84 1.24 1.91 1.24 3.22 0 4.6-2.81 5.61-5.49 5.91.43.37.81 1.1.81 2.22v3.29c0 .32.22.7.82.58A12 12 0 0012 .5z" />
     </svg>
   );
 
-  const StackOverflowIcon = (props: any) => (
+  const StackOverflowIcon = (props: SVGProps<SVGSVGElement>) => (
     <svg viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6" {...props}>
       <path d="M17.5 20.5h-11v-3h11v3zm-8.9-4.2l7.6 1.7.6-3-7.6-1.7-.6 3zm1.3-5.3l6.9 3 1.2-2.9-6.9-3-1.2 2.9zm2.9-5.3l5.5 4.2 1.8-2.4-5.5-4.2-1.8 2.4zM6.2 17.8H4v-11h2.2v11z" />
     </svg>
   );
 
-  const CredlyIcon = (props: any) => (
+  const CredlyIcon = (props: SVGProps<SVGSVGElement>) => (
     <svg viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6" {...props}>
       <path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.77 5.82 22 7 14.14l-5-4.87 6.91-1.01L12 2z" />
     </svg>
   );
 
-  const MicrosoftLearnIcon = (props: any) => (
+  const MicrosoftLearnIcon = (props: SVGProps<SVGSVGElement>) => (
     <svg viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6" {...props}>
       <path d="M22 12.6001H12.5999V23.0001H22V12.6001ZM11.3999 23.0001H1.99988V12.6001H11.3999V23.0001ZM11.3999 1.00012H1.99988V11.4001H11.3999V1.00012ZM22 1.00012H12.5999V11.4001H22V1.00012Z" />
     </svg>

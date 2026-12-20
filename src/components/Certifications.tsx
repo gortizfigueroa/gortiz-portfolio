@@ -1,7 +1,15 @@
 import { useTranslation } from 'react-i18next';
-import { Layers, Cloudy, UserCheck, BrainCircuit } from 'lucide-react';
+import { Layers, Cloudy, UserCheck, BrainCircuit, type LucideIcon } from 'lucide-react';
 
-const iconMap: Record<string, any> = {
+interface Certification {
+	icon: string;
+	href: string;
+	title: string;
+	org: string;
+	desc: string;
+}
+
+const iconMap: Record<string, LucideIcon> = {
 	Cloudy,
 	UserStar: UserCheck, // Mapping old key to new icon
 	BrainCircuit,
@@ -10,7 +18,7 @@ const iconMap: Record<string, any> = {
 
 export default function Certifications() {
 	const { t } = useTranslation();
-	const certifications = t('certifications.items', { returnObjects: true });
+	const certifications = t('certifications.items', { returnObjects: true }) as Certification[];
 	return (
 		<section className="py-24 px-6 bg-white">
 			<div className="max-w-6xl mx-auto">
@@ -21,7 +29,7 @@ export default function Certifications() {
 				</p>
 
 				<div className="grid md:grid-cols-2 gap-6">
-					{certifications.map((c: any) => {
+					{certifications.map((c) => {
 						const Icon = iconMap[c.icon];
 						return (
 							<a

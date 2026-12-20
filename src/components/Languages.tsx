@@ -1,8 +1,15 @@
 import { useTranslation } from 'react-i18next';
 
+interface Language {
+  name: string;
+  flag: string;
+  level: string;
+  isImage?: boolean;
+}
+
 export default function Languages() {
   const { t } = useTranslation();
-  const languages = t('languages.items', { returnObjects: true });
+  const languages = t('languages.items', { returnObjects: true }) as Language[];
   return (
     <section className="py-20 px-6 bg-slate-50">
       <div className="max-w-6xl mx-auto">

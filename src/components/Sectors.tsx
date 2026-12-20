@@ -1,7 +1,12 @@
 import { useTranslation } from 'react-i18next';
-import { Plane, Briefcase, ShoppingBag, HeartPulse, Zap, Smartphone, Globe, Truck, GraduationCap, Landmark } from 'lucide-react';
+import { Plane, Briefcase, ShoppingBag, HeartPulse, Zap, Smartphone, Globe, Truck, GraduationCap, Landmark, type LucideIcon } from 'lucide-react';
 
-const iconMap: Record<string, any> = {
+interface Sector {
+    icon: string;
+    name: string;
+}
+
+const iconMap: Record<string, LucideIcon> = {
     Plane,
     Briefcase,
     ShoppingBag,
@@ -16,7 +21,7 @@ const iconMap: Record<string, any> = {
 
 export default function Sectors() {
     const { t } = useTranslation();
-    const sectors = t('sectors.items', { returnObjects: true });
+    const sectors = t('sectors.items', { returnObjects: true }) as Sector[];
 
     return (
         <section className="py-24 px-6 bg-white">
@@ -24,7 +29,7 @@ export default function Sectors() {
                 <h2 className="text-5xl font-bold mb-16 text-slate-900">{t('sectors.title')}</h2>
 
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-3 gap-6">
-                    {sectors.map((sector: any, index: number) => {
+                    {sectors.map((sector, index) => {
                         const Icon = iconMap[sector.icon] || Globe;
 
                         return (
