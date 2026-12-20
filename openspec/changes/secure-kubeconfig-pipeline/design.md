@@ -37,6 +37,8 @@ See proposal.md for motivation. Current state: the kubeconfig for `pck-cputeag` 
 
 7. **Build locally with podman/docker — unspecified on this machine**: Dockerfile is additive and validated in CI; local build verification is best-effort.
 
+8. **Temporary per-runner KaaS IP filter** — the hosted runner cannot reach the filtered apiserver by default. The deploy job detects its outbound IP and uses the Infomaniak API to add only that host (`/32` or `/128`), preserving every existing filter. Cleanup removes exactly that host on success and failure; if removal fails, the job fails to surface the residual access. This is preferable to permanently allowing GitHub's large, changing published ranges or exposing the apiserver to `0.0.0.0/0`.
+
 ## Risks / Trade-offs
 
 - [CI fetch = cluster-admin on Kubernetes] → Only `main`-branch trusted context gets secrets; concurrency-limited; rollback via previous digest; documented recommendation to introduce scoped CI credentials later.
@@ -46,6 +48,7 @@ See proposal.md for motivation. Current state: the kubeconfig for `pck-cputeag` 
 - [Port-forward is manual verification only, not uptime] → Accepted; proper ingress is out of scope.
 - [Small node: 1 vCPU / ~1.6 GB] → replica `requests: cpu=50m, memory=64Mi`, `limits: cpu=200m, memory=128Mi`; nginx is static.
 - [kubeconfig removed from root breaks nothing] → it was never referenced by code/CI.
+- [A cancelled runner could leave its temporary IP allowance behind] → normal success/failure cleanup is explicit and verified, cleanup failure fails the job, and each allowance is only one host rather than a broad GitHub range.
 
 ## Migration Plan
 

@@ -33,7 +33,7 @@
 
 ## 6. GitHub Actions workflow
 
-- [ ] 6.1 Add `.github/workflows/deploy.yml`: PR job (checkout, setup-node, `npm ci`, `lint`, `typecheck`, `build` — no secrets); `main`-only deploy job (build → push to `ghcr.io/gortizfigueroa/gortiz-portfolio` tagged with SHA, then fetch kubeconfig via 2.4 secrets into a private temp dir, `kubectl apply` with the pushed image digest, `kubectl rollout status --timeout=180s`, port-forward + `curl -f` check, cleanup temp dir on all paths, `concurrency: deploy-portfolio`); verify the workflow is green on `main` post-merge
+- [ ] 6.1 Add `.github/workflows/deploy.yml`: PR job (checkout, setup-node, `npm ci`, `lint`, `typecheck`, `build` — no secrets); `main`-only deploy job (build → push to `ghcr.io/gortizfigueroa/gortiz-portfolio` tagged with SHA, then temporarily allow only the runner's outbound IP through the KaaS filter, fetch kubeconfig via 2.4 secrets into a private temp dir, `kubectl apply` with the pushed image digest, `kubectl rollout status --timeout=180s`, port-forward + `curl -f` check, cleanup temp dir and runner IP filter on all paths, `concurrency: deploy-portfolio`); verify the workflow is green on `main` post-merge
 - [ ] 6.2 After first push, set/check GHCR package visibility, enable and verify anonymous pull (`docker pull ghcr.io/gortizfigueroa/gortiz-portfolio:<sha>` unauthenticated); verify the cluster pod pulls the image and becomes Ready
 - [x] 6.3 Verify the fork/PR path runs without secrets (dry-run the workflow on a PR or inspect that no secrets are referenced in the PR job) and confirm the deploy job does not run — static inspection: PR `check` job contains no secret references; `publish` and `deploy` both require a `push` event on `refs/heads/main`
 

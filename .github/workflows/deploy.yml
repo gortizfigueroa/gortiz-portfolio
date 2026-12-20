@@ -64,6 +64,10 @@ jobs:
       OS_REGION_NAME: ${{ secrets.OS_REGION_NAME }}
       OS_APPLICATION_CREDENTIAL_ID: ${{ secrets.OS_APPLICATION_CREDENTIAL_ID }}
       OS_APPLICATION_CREDENTIAL_SECRET: ${{ secrets.OS_APPLICATION_CREDENTIAL_SECRET }}
+      INFOMANIAK_TOKEN: ${{ secrets.INFOMANIAK_TOKEN }}
+      INFOMANIAK_PUBLIC_CLOUD_ID: ${{ vars.INFOMANIAK_PUBLIC_CLOUD_ID }}
+      INFOMANIAK_PROJECT_ID: ${{ vars.INFOMANIAK_PROJECT_ID }}
+      INFOMANIAK_KAAS_ID: ${{ vars.INFOMANIAK_KAAS_ID }}
     steps:
       - uses: actions/checkout@v4
       - name: Install kubectl
@@ -89,17 +93,35 @@ jobs:
           set -euo pipefail
           workdir="$(mktemp -d "$RUNNER_TEMP/portfolio-deploy.XXXXXX")"
           port_forward_pid=""
+          runner_ip=""
           cleanup() {
+            status=$?
+            set +e
             if [[ -n "$port_forward_pid" ]]; then kill "$port_forward_pid" 2>/dev/null || true; fi
+            if [[ -n "$runner_ip" ]]; then
+              if ! scripts/kaas-ip-filter.py remove "$runner_ip"; then
+                echo "Failed to remove temporary runner IP filter: $runner_ip" >&2
+                status=1
+              fi
+            fi
             rm -rf "$workdir"
+            exit "$status"
           }
           trap cleanup EXIT
 
+          runner_ip="$(scripts/kaas-ip-filter.py add)"
+          printf 'Temporary runner filter added: %s\n' "$runner_ip"
           fetched="$(scripts/fetch-kubeconfig.sh)"
           export KUBECONFIG="$workdir/kubeconfig"
           mv "$fetched" "$KUBECONFIG"
           rmdir "$(dirname "$fetched")"
           chmod 600 "$KUBECONFIG"
+
+          for attempt in {1..24}; do
+            if kubectl get --raw=/version --request-timeout=5s >/dev/null 2>&1; then break; fi
+            sleep 5
+          done
+          kubectl get --raw=/version --request-timeout=10s >/dev/null
 
           previous_image="$(kubectl -n portfolio get deployment portfolio \
             -o jsonpath='{.spec.template.spec.containers[?(@.name=="portfolio")].image}' 2>/dev/null || true)"

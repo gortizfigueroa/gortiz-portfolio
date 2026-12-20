@@ -50,6 +50,17 @@ Pull requests SHALL run build/lint/typecheck without any secrets or deployment c
 - **WHEN** a commit lands on `main` and the build succeeds
 - **THEN** the deploy job fetches the kubeconfig, applies manifests, waits for rollout, and cleans up
 
+### Requirement: CI runner apiserver access is temporary
+The deploy job SHALL allow only its detected runner host in the KaaS IP filter, SHALL preserve all existing entries, and SHALL remove exactly that host on success and failure; failed removal SHALL fail the job.
+
+#### Scenario: Successful deployment cleanup
+- **WHEN** a hosted runner completes deployment
+- **THEN** its single-host filter is absent afterward and every pre-existing filter remains
+
+#### Scenario: Failed deployment cleanup
+- **WHEN** deployment fails after the runner filter is added
+- **THEN** cleanup removes that host or fails the job with a visible error
+
 ### Requirement: Deploy concurrency, timeout, and rollback are defined
 Concurrent deploys SHALL be serialized (e.g. concurrency group), the rollout wait SHALL have a bounded timeout, and the documented rollback procedure SHALL allow re-deploying the previous digest.
 

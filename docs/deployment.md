@@ -6,10 +6,11 @@ The `Deploy portfolio` workflow runs secret-free checks for pull requests. A pus
 
 1. Builds and pushes `ghcr.io/gortizfigueroa/gortiz-portfolio:<commit-sha>`.
 2. Records the image's immutable `sha256` digest.
-3. Fetches the kubeconfig from Barbican into a private temporary directory.
-4. Applies the namespace and ClusterIP Service, renders the Deployment with that digest, and applies it.
-5. Waits up to 180 seconds for rollout and verifies HTTP 200 through a localhost port-forward.
-6. Removes the temporary credential directory whether the job succeeds or fails.
+3. Detects the runner's outbound IP and temporarily adds only that host to the KaaS apiserver IP filter.
+4. Fetches the kubeconfig from Barbican into a private temporary directory.
+5. Applies the namespace and ClusterIP Service, renders the Deployment with that digest, and applies it.
+6. Waits up to 180 seconds for rollout and verifies HTTP 200 through a localhost port-forward.
+7. Removes the temporary runner IP filter and credential directory whether the job succeeds or fails. Existing filters are preserved, and a filter-cleanup failure fails the job.
 
 The all-zero digest in `k8s/deployment.yaml` is a placeholder and is never used by CI.
 

@@ -22,6 +22,9 @@ dist-ssr
 *.sw?
 .env
 
+__pycache__/
+*.pyc
+
 # OpenStack credentials
 *openrc.sh
 openrc.sh

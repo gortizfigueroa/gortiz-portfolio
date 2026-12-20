@@ -191,6 +191,8 @@ Pushes to `main` build an nginx image, publish it to GHCR, and deploy it to the 
 
 The full admin kubeconfig is stored in Infomaniak Public Cloud Barbican. GitHub Actions stores only the `OS_AUTH_URL`, `OS_REGION_NAME`, `OS_APPLICATION_CREDENTIAL_ID`, and `OS_APPLICATION_CREDENTIAL_SECRET` credentials used to retrieve it. The OpenStack credential is read-only and restricted to the one Barbican secret; the retrieved Kubernetes credential nevertheless has cluster-admin privileges.
 
+Because the KaaS apiserver uses an IP allowlist, the deploy job detects its runner's outbound IP, temporarily adds that single host to the filter through the Infomaniak API, and removes it on every exit path. This uses the `INFOMANIAK_TOKEN` secret and the non-secret `INFOMANIAK_PUBLIC_CLOUD_ID`, `INFOMANIAK_PROJECT_ID`, and `INFOMANIAK_KAAS_ID` variables. A cleanup failure fails the job rather than leaving an unreported runner allowance.
+
 For local access, install `kubectl`, `python3`, `python-openstackclient`, and `python-barbicanclient`, then configure the `openstack` cloud in `~/.config/openstack/clouds.yaml` (mode `0600`). Run:
 
 ```bash
