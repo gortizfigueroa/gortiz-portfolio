@@ -115,7 +115,7 @@ kubectl --context "$KUBE_CONTEXT" -n kube-system \
   -o jsonpath='{.data.enable-gateway-api}{"\n"}'
 ```
 
-The expected value is `true`. An empty or different value means the patch is absent and must be investigated before public routing is trusted.
+The expected value is `true`. An empty or different value means the patch is absent and must be investigated before public routing is trusted. After reviewing the diff, reapply the repository patch with `--force-conflicts` to reclaim only the fields managed here, then verify Cilium/Envoy health again.
 
 ## cert-manager installation
 
@@ -266,9 +266,88 @@ Cilium creates a LoadBalancer Service for the shared Gateway. Infomaniak bills t
 
 Do not delete the generated Service during ordinary application rollback: deleting it also deletes the billable load balancer/public IP, and a replacement may receive a different address. Removing a test HTTPRoute does not release the shared address.
 
+## Routine operations
+
+Use these read-only checks after deployments and after any Cilium or KaaS upgrade:
+
+```bash
+kubectl --context "$KUBE_CONTEXT" -n networking get gateway public-web
+kubectl --context "$KUBE_CONTEXT" -n networking get service cilium-gateway-public-web
+kubectl --context "$KUBE_CONTEXT" -n networking get certificate guillermo-ortiz-com-tls
+kubectl --context "$KUBE_CONTEXT" -n portfolio get httproute
+curl -f https://guillermo-ortiz.com/
+curl -f https://www.guillermo-ortiz.com/
+```
+
+The expected state is one Gateway address, `Accepted=True`, `Programmed=True`, valid listener references, a production Certificate with both DNS names, and HTTP 200 from both hostnames. Routine application CI reconciles only the two portfolio HTTPRoutes; it does not reinstall shared controllers.
+
+## Cilium drift reapplication
+
+If the drift check shows that KaaS reset a required value, first compare the effective ConfigMap with the repository backup and `k8s/bootstrap/cilium-gateway-configmap.yaml`. Reapply only the reviewed fields:
+
+```bash
+kubectl --context "$KUBE_CONTEXT" apply \
+  --server-side --field-manager=portfolio-gateway --force-conflicts \
+  -f k8s/bootstrap/cilium-gateway-configmap.yaml
+kubectl --context "$KUBE_CONTEXT" -n kube-system rollout restart deployment/cilium-operator
+kubectl --context "$KUBE_CONTEXT" -n kube-system rollout status deployment/cilium-operator --timeout=240s
+kubectl --context "$KUBE_CONTEXT" -n kube-system rollout restart daemonset/cilium
+kubectl --context "$KUBE_CONTEXT" -n kube-system rollout status daemonset/cilium --timeout=360s
+```
+
+Recheck `enable-gateway-api`, `enable-envoy-config`, the GatewayClass, and public HTTPS before treating the entry point as healthy.
+
+## Troubleshooting
+
+| Symptom | Investigation |
+|---|---|
+| Gateway has no address | Check the `cilium` GatewayClass, `networking/cilium-gateway-public-web`, Cilium operator logs, and OpenStack cloud-controller logs. |
+| Empty reply or connection reset | Verify `enable-envoy-config=true`, required socket-LB settings, `networking/cilium-gateway-public-web` CiliumEnvoyConfig, and Cilium/Envoy health. |
+| `404` instead of portfolio | Check both hostnames, HTTPRoute parent conditions, the `gateway.networking/access=public-web` namespace label, and listener attachment. |
+| Certificate does not become Ready | Check apex/www DNS on both Infomaniak servers, public port 80, solver HTTPRoutes, `kubectl describe certificate`, Orders, and Challenges. |
+| HTTPS works only after a Secret change | Wait for Envoy to receive the new configuration and confirm listener `ResolvedRefs=True` before retrying. |
+| Public behavior changes after KaaS reconciliation | Run the Cilium drift check and reapply only the repository-owned fields as documented above. |
+
+## `.com` routing rollback
+
+Withdraw only the portfolio application route, leaving the shared Gateway/IP, production certificate, mail DNS, and `.es` untouched:
+
+```bash
+kubectl --context "$KUBE_CONTEXT" -n portfolio delete httproute portfolio-com
+ip=195.15.193.131
+curl --insecure -o /dev/null -w '%{http_code}\n' "https://guillermo-ortiz.com/"
+```
+
+The expected result is `404`. The independent HTTP redirect route may still return `302`; that does not expose the application. Restore the application route and verify HTTPS 200:
+
+```bash
+kubectl --context "$KUBE_CONTEXT" apply -f k8s/networking/portfolio-httproute.yaml
+curl --fail "https://guillermo-ortiz.com/"
+```
+
+Do not delete `networking/cilium-gateway-public-web` during rollback. If the entire test is being decommissioned, remove only the apex A and `www` CNAME records after removing the route; never remove MX, SPF, DKIM, `autoconfig`, or `autodiscover`.
+
 ## Safety boundaries
 
 - Do not add NodePort or host-network exposure.
 - Do not change `guillermoortiz.es` DNS or its Azure Static Web App.
 - Do not change `.com` MX, SPF, DKIM, `autoconfig`, or `autodiscover`.
 - Keep certificate and ACME private keys only in Kubernetes Secrets, never in this repository or deployment logs.
+
+## Acceptance results (2026-12-22)
+
+The complete acceptance suite passed:
+
+| Check | Result |
+|---|---|
+| `guillermo-ortiz.com` HTTPS | HTTP 200 with a trusted production certificate and portfolio HTML |
+| `www.guillermo-ortiz.com` HTTPS | HTTP 200 with a trusted production certificate and portfolio HTML |
+| HTTP-to-HTTPS redirects | Both hostnames return `302` to the same hostname over HTTPS |
+| Unknown host | HTTP 404; TLS/SNI handling rejects the connection rather than serving the portfolio |
+| Shared exposure | Exactly one `LoadBalancer`, `networking/cilium-gateway-public-web`, at `195.15.193.131`; no NodePort Services |
+| Gateway status | `Accepted=True`, `Programmed=True` |
+| Certificate | Production `Ready=True` with both `.com` DNS names |
+| Mail DNS | MX, SPF, DKIM, `autoconfig`, and `autodiscover` match the export on `ns11` and `ns12`; no AAAA, CAA, or DMARC was introduced |
+| Existing production site | Both `.es` URLs return HTTP 200 with valid TLS |
+| Trusted CI deployment | Localhost HTTP 200 and public HTTPS 200 through both `.com` hostnames |
+| Route rollback | Deleting only `portfolio-com` produced HTTPS 404 on both `.com` names; restoring it returned both to HTTP 200 while `195.15.193.131` stayed unchanged. MX, SPF, DKIM, `autoconfig`, `autodiscover`, and the `.es` site remained healthy. |

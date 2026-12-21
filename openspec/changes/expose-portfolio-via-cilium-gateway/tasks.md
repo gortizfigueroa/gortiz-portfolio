@@ -25,10 +25,10 @@
 
 ## 5. Routine deployment, documentation, and rollback
 
-- [ ] 5.1 Update `.github/workflows/deploy.yml` so trusted deployments can reconcile the portfolio-specific HTTPRoute and run public `.com` HTTPS checks without reinstalling shared infrastructure; retain the port-forward check and verify workflow syntax plus a trusted deployment executing both verification paths.
-- [ ] 5.2 Update `README.md`, `docs/deployment.md`, and `docs/public-gateway.md` with the new public endpoint, bootstrap/operational procedures, Cilium drift detection/reapplication, shared-IP preservation, troubleshooting, and rollback; verify the documented commands work and no text still claims the deployment is localhost-only.
-- [ ] 5.3 Run the complete acceptance suite and record the results: both HTTPS hostnames serve the portfolio, unknown hosts are rejected, HTTP redirects preserve hostname, one shared LoadBalancer and no NodePort exist, mail DNS matches its export, and the `.es` website remains healthy.
-- [ ] 5.4 Exercise the documented `.com` routing rollback by temporarily removing and restoring only the test HTTPRoute; verify web behavior is withdrawn/restored, the load-balancer IP does not change, and mail DNS and `.es` remain unaffected.
+- [x] 5.1 Update `.github/workflows/deploy.yml` so trusted deployments can reconcile the portfolio-specific HTTPRoute and run public `.com` HTTPS checks without reinstalling shared infrastructure; retain the port-forward check and verify workflow syntax plus a trusted deployment executing both verification paths.
+- [x] 5.2 Update `README.md`, `docs/deployment.md`, and `docs/public-gateway.md` with the new public endpoint, bootstrap/operational procedures, Cilium drift detection/reapplication, shared-IP preservation, troubleshooting, and rollback; verify the documented commands work and no text still claims the deployment is localhost-only.
+- [x] 5.3 Run the complete acceptance suite and record the results: both HTTPS hostnames serve the portfolio, unknown hosts are rejected, HTTP redirects preserve hostname, one shared LoadBalancer and no NodePort exist, mail DNS matches its export, and the `.es` website remains healthy.
+- [x] 5.4 Exercise the documented `.com` routing rollback by temporarily removing and restoring only the test HTTPRoute; verify web behavior is withdrawn/restored, the load-balancer IP does not change, and mail DNS and `.es` remain unaffected.
 
 ## Workflow follow-up
 

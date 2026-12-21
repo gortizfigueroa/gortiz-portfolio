@@ -8,11 +8,20 @@ The `Deploy portfolio` workflow runs secret-free checks for pull requests. A pus
 2. Records the image's immutable `sha256` digest.
 3. Detects the runner's outbound IP and temporarily adds only that host to the KaaS apiserver IP filter.
 4. Fetches the kubeconfig from Barbican into a private temporary directory.
-5. Applies the namespace and ClusterIP Service, renders the Deployment with that digest, and applies it.
-6. Waits up to 180 seconds for rollout and verifies HTTP 200 through a localhost port-forward.
+5. Applies the namespace and ClusterIP Service, renders the Deployment with that digest, and applies it. It also reconciles only the portfolio HTTPRoute and HTTP redirect, not the shared Gateway or controllers.
+6. Waits up to 180 seconds for rollout, verifies HTTP 200 through a localhost port-forward, and verifies HTTPS 200 through both `guillermo-ortiz.com` and `www.guillermo-ortiz.com`.
 7. Removes the temporary runner IP filter and credential directory whether the job succeeds or fails. Existing filters are preserved, and a filter-cleanup failure fails the job.
 
 The all-zero digest in `k8s/deployment.yaml` is a placeholder and is never used by CI.
+
+## Public endpoint
+
+The portfolio Service remains `ClusterIP`. A shared Cilium Gateway in `networking` exposes it through one Infomaniak load balancer at `195.15.193.131`:
+
+- `https://guillermo-ortiz.com`
+- `https://www.guillermo-ortiz.com`
+
+The `.es` production site remains on Azure Static Web Apps. Gateway bootstrap, Cilium ownership, TLS, DNS, troubleshooting, and route rollback are documented in [the public gateway runbook](public-gateway.md).
 
 ## GHCR visibility
 
@@ -38,9 +47,31 @@ In another terminal:
 
 ```bash
 curl -f http://127.0.0.1:18080/
+curl -f https://guillermo-ortiz.com/
+curl -f https://www.guillermo-ortiz.com/
 ```
 
-Stop port-forward with Ctrl-C. The app has no public endpoint in this change.
+Stop port-forward with Ctrl-C. The public checks exercise the same ClusterIP Service through the shared Gateway.
+
+## Rollback the public test route
+
+To withdraw only the `.com` application route without changing mail or the shared load balancer:
+
+```bash
+kubectl --context pck-cputeag-admin@pck-cputeag -n portfolio \
+  delete httproute portfolio-com
+curl --insecure -o /dev/null -w '%{http_code}\n' https://guillermo-ortiz.com/
+```
+
+The expected response is `404`. The separate HTTP redirect may still return `302` without exposing the application. Restore it with:
+
+```bash
+kubectl --context pck-cputeag-admin@pck-cputeag apply \
+  -f k8s/networking/portfolio-httproute.yaml
+curl -f https://guillermo-ortiz.com/
+```
+
+Do not delete the shared Gateway or its generated LoadBalancer Service during this rollback: that can release or change the public IP. Mail DNS and the `.es` site are unaffected. Full troubleshooting is in [the public gateway runbook](public-gateway.md).
 
 ## Rollback to a previous image digest
 
@@ -62,4 +93,4 @@ kubectl --context pck-cputeag-admin@pck-cputeag -n portfolio \
   rollout status deployment/portfolio --timeout=180s
 ```
 
-Then repeat the port-forward HTTP check. If no previous image was recorded, select a known-good digest from the GHCR package or the workflow logs and assign it to `PREVIOUS_IMAGE` before running the same commands. Rolling back the app does not change the Barbican secret reference.
+Then repeat the port-forward and public HTTPS checks. If no previous image was recorded, select a known-good digest from the GHCR package or the workflow logs and assign it to `PREVIOUS_IMAGE` before running the same commands. Rolling back the app does not change the Barbican secret reference or the shared Gateway/IP.
