@@ -45,3 +45,31 @@ spec:
         mode: Terminate
         certificateRefs:
           - name: guillermo-ortiz-com-tls
+    - name: https-es-apex
+      hostname: guillermoortiz.es
+      port: 443
+      protocol: HTTPS
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              gateway.networking/access: public-web
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: guillermoortiz-es-tls
+    - name: https-es-www
+      hostname: www.guillermoortiz.es
+      port: 443
+      protocol: HTTPS
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchLabels:
+              gateway.networking/access: public-web
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - name: guillermoortiz-es-tls

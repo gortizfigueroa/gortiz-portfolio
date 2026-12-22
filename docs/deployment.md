@@ -21,7 +21,7 @@ The portfolio Service remains `ClusterIP`. A shared Cilium Gateway in `networkin
 - `https://guillermo-ortiz.com`
 - `https://www.guillermo-ortiz.com`
 
-The `.es` production site remains on Azure Static Web Apps. Gateway bootstrap, Cilium ownership, TLS, DNS, troubleshooting, and route rollback are documented in [the public gateway runbook](public-gateway.md).
+The `.es` production site remains on Azure Static Web Apps while the reviewed cutover is prepared. It is not yet served by Kubernetes. The runbook's **Planned `.es` production cutover** section records the fresh Infomaniak exports, old-TTL waiting gate, single-worker go/no-go, 15-minute health-attempt budget, immediate reconciliation-shutdown/DNS abort path, and TTL-dependent recovery tail. Azure remains only a time-limited rollback destination while its custom-domain bindings and certificates remain valid. Gateway bootstrap, Cilium ownership, TLS, DNS, troubleshooting, and route rollback are documented in [the public gateway runbook](public-gateway.md).
 
 ## GHCR visibility
 

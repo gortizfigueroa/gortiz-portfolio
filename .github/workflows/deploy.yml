@@ -134,6 +134,8 @@ jobs:
           kubectl -n portfolio rollout status deployment/portfolio --timeout=180s
           kubectl apply -f k8s/networking/portfolio-httproute.yaml
           kubectl apply -f k8s/networking/portfolio-http-redirect.yaml
+          kubectl apply -f k8s/networking/portfolio-es-httproute.yaml
+          kubectl apply -f k8s/networking/portfolio-es-http-redirect.yaml
 
           port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
           kubectl -n portfolio port-forward --address 127.0.0.1 "svc/portfolio" "$port:80" \
@@ -154,18 +156,20 @@ jobs:
             exit 1
           fi
 
-          for hostname in guillermo-ortiz.com www.guillermo-ortiz.com; do
+          for hostname in guillermo-ortiz.com www.guillermo-ortiz.com guillermoortiz.es www.guillermoortiz.es; do
             public_verified=false
             for attempt in {1..30}; do
-              if curl -fsS "https://$hostname/" >/dev/null; then
-                echo "Deployment returned HTTPS 200 through $hostname"
+              if curl -fsS "https://$hostname/" | grep -q 'Guillermo Ortiz Portfolio - Head of Engineering' \
+                && curl -fsS -o /dev/null "https://$hostname/og-image.png" \
+                && curl -fsS -o /dev/null "https://$hostname/Guillermo%20Ortiz%20-%20CV%202025_eng.pdf"; then
+                echo "Deployment returned trusted HTTPS 200, portfolio HTML, and assets through $hostname"
                 public_verified=true
                 break
               fi
               sleep 2
             done
             if [[ "$public_verified" != 'true' ]]; then
-              echo "Deployment did not respond through $hostname" >&2
+              echo "Deployment did not return portfolio HTML and assets through $hostname" >&2
               exit 1
             fi
           done

@@ -1,6 +1,6 @@
 # Public Gateway
 
-This runbook covers the shared Cilium Gateway and the `guillermo-ortiz.com` public test. The live `.es` website, registrar settings, and all mail records are outside this change.
+This runbook covers the shared Cilium Gateway, the `guillermo-ortiz.com` public test, and the planned `guillermoortiz.es` cutover. Until the cutover and final acceptance complete, the live `.es` website remains on Azure Static Web Apps. Registrar settings and mail-service configuration remain outside scope; their DNS records must be preserved.
 
 ## Cilium ownership model
 
@@ -260,6 +260,151 @@ kubectl --context "$KUBE_CONTEXT" -n networking get secret guillermo-ortiz-com-t
 
 The staging cleanup completed successfully. `guillermo-ortiz-com-tls` remains a `kubernetes.io/tls` Secret in `networking`, both production HTTPS URLs still return 200, and no certificate, ACME, or OpenSSH private-key material was found in the repository or operational output files.
 
+## Planned `.es` production cutover (preflight complete; not active)
+
+The `.es` site is still served by Azure Static Web Apps. This section prepares a reviewed cutover but does not claim that Kubernetes is the active provider. Do not execute the DNS steps until the recorded old-TTL waiting gate and owner go/no-go have both passed.
+
+### Preflight evidence and scope
+
+Operational evidence is stored outside the repository at:
+
+```bash
+export KUBE_CONTEXT=pck-cputeag-admin@pck-cputeag
+export EVIDENCE=/tmp/opencode/gortiz-portfolio/point-es-domain-to-kubernetes
+```
+
+The fresh Infomaniak Manager exports are `$EVIDENCE/guillermoortiz.es.infomaniak-zone.txt` and `$EVIDENCE/guillermo-ortiz.com.infomaniak-zone.txt`. The older Azure DNS exports are not rollback inputs. Direct authoritative answers for the known comparison set, Kubernetes state, Azure bindings, certificate expiry, HTTP results, capacity review, and the owner's explicit go/no-go are recorded in the same directory.
+
+Both Azure custom-domain bindings were `Ready` during preflight. The presented certificates expire on 2027-05-03 for `www.guillermoortiz.es` and 2027-06-06 for `guillermoortiz.es`. Azure managed-certificate renewal requires the domain to resolve to Azure, so this is an immediate, time-limited rollback destination, not an indefinite guarantee.
+
+The two `.es` web records were lowered from TTL 3600 to 300 without changing their values. `$EVIDENCE/ttl-wait.json` records the conservative waiting gate. Verify it before starting:
+
+```bash
+python3 - <<'PY'
+import json, os
+from datetime import datetime, timezone
+with open(os.environ['EVIDENCE'] + '/ttl-wait.json') as f:
+    gate = json.load(f)
+not_before = datetime.fromisoformat(gate['doNotCutOverBeforeUTC'].replace('Z', '+00:00'))
+now = datetime.now(timezone.utc)
+print(f'now={now.isoformat()} doNotCutOverBefore={not_before.isoformat()}')
+if now < not_before:
+    raise SystemExit('Old-TTL waiting period is still active; do not change web destinations')
+PY
+```
+
+Only these values may change in Infomaniak Manager:
+
+| Record | Fresh-export rollback value (observed assertions) | Cutover value |
+|---|---|---|
+| apex `A` | `20.101.2.157` | `195.15.193.131` |
+| `www` `CNAME` | `green-stone-00367b903.3.azurestaticapps.net.` | `guillermoortiz.es.` |
+
+The observed rollback values are assertions only. If a fresh export differs, stop. Actual rollback always uses the fresh export. Preserve MX, SPF, DKIM, the `_bf3wivu9esaeu64f2xotol9ftyncgbu` verification TXT, `autoconfig`, and `autodiscover`; do not add AAAA or CAA. Compare both authoritative servers (`ns11.infomaniak.ch` and `ns12.infomaniak.ch`) and the fresh exports after every edit.
+
+### Health budget and execution
+
+The owner accepted the single-worker risk and a **15-minute health-attempt budget**, not a guaranteed 15-minute total outage. Clients resolving to the cluster can lose ordinary HTTP and HTTPS until routing and production TLS are ready. After an abort, cached cluster responses can extend unavailability by up to the applicable TTL (300 seconds after this reduction) plus operational delay.
+
+1. Immediately before the first DNS edit, record UTC time in `$EVIDENCE/cutover-started.txt`. Change only the two records in the table, then verify both authoritative servers and non-web parity. Any blocking mismatch triggers the abort path below.
+2. Create the isolated staging Certificate. Keep the Gateway annotation at `letsencrypt-production` so the `.com` Certificate is not rewritten:
+
+   ```bash
+   kubectl --context "$KUBE_CONTEXT" apply -f - <<'YAML'
+   apiVersion: cert-manager.io/v1
+   kind: Certificate
+   metadata:
+     name: guillermoortiz-es-staging-tls
+     namespace: networking
+     annotations:
+       acme.cert-manager.io/http01-parentrefkind: Gateway
+       acme.cert-manager.io/http01-parentrefname: public-web
+   spec:
+     secretName: guillermoortiz-es-staging-tls
+     issuerRef:
+       name: letsencrypt-staging
+       kind: ClusterIssuer
+       group: cert-manager.io
+     dnsNames:
+       - guillermoortiz.es
+       - www.guillermoortiz.es
+   YAML
+   ```
+
+   Within at most five minutes or the remaining overall budget, verify the solver HTTPRoute attaches and staging is Ready with both DNS names. Do not delete staging yet.
+3. Apply the production listeners and wait at most five minutes for the production Certificate, then at most two minutes for listener health, always within the remaining overall budget:
+
+   ```bash
+   kubectl --context "$KUBE_CONTEXT" apply \
+     --server-side --field-manager=portfolio-gateway \
+     -f k8s/networking/gateway.yaml
+   kubectl --context "$KUBE_CONTEXT" -n networking \
+     get certificate guillermoortiz-es-tls
+   kubectl --context "$KUBE_CONTEXT" -n networking \
+     wait --for=condition=Ready certificate/guillermoortiz-es-tls --timeout=5m
+   kubectl --context "$KUBE_CONTEXT" -n networking get gateway public-web -o yaml
+   ```
+
+4. Apply the `.es` routes and complete the health gate before the original 15-minute deadline:
+
+   ```bash
+   kubectl --context "$KUBE_CONTEXT" apply \
+     --server-side --field-manager=portfolio-gateway \
+     -f k8s/networking/portfolio-es-httproute.yaml
+   kubectl --context "$KUBE_CONTEXT" apply \
+     --server-side --field-manager=portfolio-gateway \
+     -f k8s/networking/portfolio-es-http-redirect.yaml
+
+   for host in guillermoortiz.es www.guillermoortiz.es guillermo-ortiz.com www.guillermo-ortiz.com; do
+     curl -fsS "https://$host/" | grep -q 'Guillermo Ortiz Portfolio - Head of Engineering'
+     curl -fsS -o /dev/null "https://$host/og-image.png"
+     curl -fsS -o /dev/null "https://$host/Guillermo%20Ortiz%20-%20CV%202025_eng.pdf"
+   done
+   for host in guillermoortiz.es www.guillermoortiz.es; do
+     curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' "http://$host/"
+   done
+   ```
+
+   Both redirect results must be `302` to HTTPS on the same hostname. Also verify trusted certificate SANs, listener/Route conditions, unknown-host rejection, and unchanged `.com` health.
+5. Only after all production checks pass, remove staging and audit output for private-key material:
+
+   ```bash
+   kubectl --context "$KUBE_CONTEXT" -n networking \
+     delete certificate guillermoortiz-es-staging-tls
+   kubectl --context "$KUBE_CONTEXT" -n networking \
+     delete secret guillermoortiz-es-staging-tls
+   kubectl --context "$KUBE_CONTEXT" -n networking \
+     get certificate guillermoortiz-es-tls guillermo-ortiz-com-tls
+   ```
+
+### Abort path during initial cutover
+
+On a blocking error, any bounded wait expiry, or the 15-minute deadline, skip all remaining success steps. Do not troubleshoot while the failed cluster is the public destination.
+
+1. Immediately initiate reconciliation shutdown, without collecting diagnostics or waiting for descendants. Delete the standalone staging Certificate if present. If production listeners were applied, remove only those listeners; removing them prevents certificate-shim from recreating the production Certificate:
+
+   ```bash
+   kubectl --context "$KUBE_CONTEXT" -n networking \
+     delete certificate guillermoortiz-es-staging-tls --ignore-not-found
+
+   listeners="$(kubectl --context "$KUBE_CONTEXT" -n networking get gateway public-web \
+     -o jsonpath='{.spec.listeners[3].name}/{.spec.listeners[4].name}')"
+   if [[ "$listeners" == 'https-es-apex/https-es-www' ]]; then
+     kubectl --context "$KUBE_CONTEXT" -n networking patch gateway public-web --type=json \
+       -p='[{"op":"remove","path":"/spec/listeners/4"},{"op":"remove","path":"/spec/listeners/3"}]'
+   elif [[ "$listeners" == *https-es* ]]; then
+     printf 'Unexpected listener order; remove only .es listeners with a reviewed patch\n' >&2
+     exit 1
+   fi
+   ```
+
+2. Immediately restore the two `.es` records from the fresh export in Infomaniak Manager. Do not wait for Kubernetes cleanup first. Verify both authoritative servers, account for cached cluster TTLs, and confirm both `.es` URLs serve Azure within the recorded binding/certificate validity window. Do not declare recovery before applicable cached responses expire.
+3. With DNS restoration underway, collect remaining non-secret diagnostics from cert-manager logs/events and aborted resources. Verify both `.es` listeners are absent and both `.es` Certificate objects are `NotFound`. If the production Certificate remains after listener removal, delete it manually. Observe another Gateway reconciliation and confirm it is not recreated; then verify its ACME/solver descendants are gone. Keep `.es` TLS Secrets secured and every `.com` resource unchanged. Cleanup and diagnostics must never delay DNS restoration.
+
+### Post-success rollback drill
+
+After production succeeds but before final acceptance and four-host CI activation, test only the DNS rollback: restore the fresh-export values, verify both authoritative servers, wait the applicable prior-response TTL, and confirm Azure plus `.com` health and unchanged mail records. Reapply the cluster values with equivalent authoritative/TTL checks and confirm Kubernetes serves `.es` with its existing trusted certificate. The deliberate post-success drill leaves Gateway listeners and production certificates in place; the abort-only listener/Certificate removal above does not apply. Run the complete acceptance suite only after the final return to Kubernetes, then restore the original web-record TTLs without changing their values.
+
 ## LoadBalancer cost and IP lifecycle
 
 Cilium creates a LoadBalancer Service for the shared Gateway. Infomaniak bills the resulting public load balancer and public IP. Keep one shared Gateway/LoadBalancer for all application routes.
@@ -330,7 +475,7 @@ Do not delete `networking/cilium-gateway-public-web` during rollback. If the ent
 ## Safety boundaries
 
 - Do not add NodePort or host-network exposure.
-- Do not change `guillermoortiz.es` DNS or its Azure Static Web App.
+- Do not change `guillermoortiz.es` DNS outside the reviewed cutover procedure, and do not delete its Azure Static Web App rollback resource.
 - Do not change `.com` MX, SPF, DKIM, `autoconfig`, or `autodiscover`.
 - Keep certificate and ACME private keys only in Kubernetes Secrets, never in this repository or deployment logs.
 

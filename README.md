@@ -187,7 +187,7 @@ npm run build
 
 ### Kubernetes (`pck-cputeag`)
 
-Pushes to `main` build an nginx image, publish it to GHCR, and deploy it to the `portfolio` namespace. The Service remains **ClusterIP** and is exposed through a shared Cilium Gateway at [guillermo-ortiz.com](https://guillermo-ortiz.com) and [www.guillermo-ortiz.com](https://www.guillermo-ortiz.com). The production `.es` site remains on Azure Static Web Apps. See [deployment and rollback](docs/deployment.md) and the [public gateway runbook](docs/public-gateway.md).
+Pushes to `main` build an nginx image, publish it to GHCR, and deploy it to the `portfolio` namespace. The Service remains **ClusterIP** and is exposed through a shared Cilium Gateway at [guillermo-ortiz.com](https://guillermo-ortiz.com) and [www.guillermo-ortiz.com](https://www.guillermo-ortiz.com). The production `.es` site remains on Azure Static Web Apps while its reviewed Kubernetes cutover is prepared; it is not yet served by the cluster. The prepared procedure includes fresh Infomaniak exports, a 15-minute health-attempt budget with a TTL-dependent recovery tail, explicit abort/rollback steps, and a time-limited Azure fallback. See [deployment and rollback](docs/deployment.md) and the [public gateway runbook](docs/public-gateway.md).
 
 The full admin kubeconfig is stored in Infomaniak Public Cloud Barbican. GitHub Actions stores only the `OS_AUTH_URL`, `OS_REGION_NAME`, `OS_APPLICATION_CREDENTIAL_ID`, and `OS_APPLICATION_CREDENTIAL_SECRET` credentials used to retrieve it. The OpenStack credential is read-only and restricted to the one Barbican secret; the retrieved Kubernetes credential nevertheless has cluster-admin privileges.
 
