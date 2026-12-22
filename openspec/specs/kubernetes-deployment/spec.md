@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Deploy the portfolio application to the `pck-cputeag` cluster from a public GitHub repository: built into a public-but-verifiable container image on ghcr.io, applied via kubectl with the runtime-fetched kubeconfig, and exposed only on a private ClusterIP for port-forward access.
+Deploy the portfolio application to the `pck-cputeag` cluster from a public GitHub repository: built into a public-but-verifiable container image on ghcr.io, applied via kubectl with the runtime-fetched kubeconfig, and served by a ClusterIP backend behind controlled shared public routing for `guillermo-ortiz.com` and `guillermoortiz.es`, with localhost port-forward retained for private verification.
 
 ## Requirements
 
@@ -73,7 +73,7 @@ Concurrent deploys SHALL be serialized (e.g. concurrency group), the rollout wai
 - **THEN** the previous working digest can be re-applied following the documented rollback procedure
 
 ### Requirement: Deployment verification through private and public paths
-Deployment verification SHALL retain the localhost port-forward smoke test and, once public routing is enabled, verify the deployed application through both `.com` HTTPS hostnames.
+Deployment verification SHALL retain the localhost port-forward smoke test and, once public routing is enabled, verify the deployed application through both `.com` HTTPS hostnames and both `.es` HTTPS hostnames.
 
 #### Scenario: Private smoke test succeeds
 - **WHEN** a deployment finishes its rollout
@@ -81,8 +81,8 @@ Deployment verification SHALL retain the localhost port-forward smoke test and, 
 
 #### Scenario: Public test succeeds
 - **WHEN** public routing and production DNS are active
-- **THEN** both `.com` HTTPS hostnames return the portfolio with valid certificates and its static assets remain reachable
+- **THEN** `guillermo-ortiz.com`, `www.guillermo-ortiz.com`, `guillermoortiz.es`, and `www.guillermoortiz.es` each return the deployed portfolio HTML over HTTPS with valid certificates, and `/og-image.png` plus the CV asset are reachable through every hostname
 
 #### Scenario: Public verification fails
-- **WHEN** either public test hostname cannot serve the deployed portfolio correctly
-- **THEN** the release is not treated as publicly verified and the documented routing rollback remains available
+- **WHEN** any configured public HTTPS hostname or required representative asset cannot serve the deployed portfolio correctly
+- **THEN** the release is not treated as publicly verified and the documented routing or time-limited DNS rollback remains available

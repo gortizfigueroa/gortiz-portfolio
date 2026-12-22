@@ -1,6 +1,6 @@
 # Public Gateway
 
-This runbook covers the shared Cilium Gateway, the `guillermo-ortiz.com` public test, and the planned `guillermoortiz.es` cutover. Until the cutover and final acceptance complete, the live `.es` website remains on Azure Static Web Apps. Registrar settings and mail-service configuration remain outside scope; their DNS records must be preserved.
+This runbook covers the shared Cilium Gateway, the `guillermo-ortiz.com` public test, and the completed `guillermoortiz.es` cutover. The live `.es` website is served by Kubernetes through the shared Gateway; Azure Static Web Apps is retained only as a time-limited rollback destination while its bindings and certificates remain valid. Registrar settings and mail-service configuration remain outside scope; their DNS records must be preserved.
 
 ## Cilium ownership model
 
@@ -260,9 +260,9 @@ kubectl --context "$KUBE_CONTEXT" -n networking get secret guillermo-ortiz-com-t
 
 The staging cleanup completed successfully. `guillermo-ortiz-com-tls` remains a `kubernetes.io/tls` Secret in `networking`, both production HTTPS URLs still return 200, and no certificate, ACME, or OpenSSH private-key material was found in the repository or operational output files.
 
-## Planned `.es` production cutover (preflight complete; not active)
+## `.es` production cutover (active)
 
-The `.es` site is still served by Azure Static Web Apps. This section prepares a reviewed cutover but does not claim that Kubernetes is the active provider. Do not execute the DNS steps until the recorded old-TTL waiting gate and owner go/no-go have both passed.
+The `.es` site is now served by Kubernetes through the shared Gateway. This section records the reviewed preflight and cutover procedure plus the actual implementation evidence. Do not repeat the DNS destination steps during ordinary deployments; use them only for a deliberate recovery or migration.
 
 ### Preflight evidence and scope
 
@@ -304,7 +304,7 @@ The observed rollback values are assertions only. If a fresh export differs, sto
 
 ### Health budget and execution
 
-The owner accepted the single-worker risk and a **15-minute health-attempt budget**, not a guaranteed 15-minute total outage. Clients resolving to the cluster can lose ordinary HTTP and HTTPS until routing and production TLS are ready. After an abort, cached cluster responses can extend unavailability by up to the applicable TTL (300 seconds after this reduction) plus operational delay.
+The owner accepted the single-worker risk and a **15-minute health-attempt budget**, not a guaranteed 15-minute total outage. Clients resolving to the cluster can lose ordinary HTTP and HTTPS until routing and production TLS are ready. After an abort, cached cluster responses can extend unavailability by up to the applicable TTL (300 seconds after this reduction) plus operational delay. The only exception is an explicit owner decision to decline rollback and continue cluster diagnosis; record that decision, root cause, and actual elapsed recovery time without claiming the budget was met.
 
 1. Immediately before the first DNS edit, record UTC time in `$EVIDENCE/cutover-started.txt`. Change only the two records in the table, then verify both authoritative servers and non-web parity. Any blocking mismatch triggers the abort path below.
 2. Create the isolated staging Certificate. Keep the Gateway annotation at `letsencrypt-production` so the `.com` Certificate is not rewritten:
@@ -401,9 +401,15 @@ On a blocking error, any bounded wait expiry, or the 15-minute deadline, skip al
 2. Immediately restore the two `.es` records from the fresh export in Infomaniak Manager. Do not wait for Kubernetes cleanup first. Verify both authoritative servers, account for cached cluster TTLs, and confirm both `.es` URLs serve Azure within the recorded binding/certificate validity window. Do not declare recovery before applicable cached responses expire.
 3. With DNS restoration underway, collect remaining non-secret diagnostics from cert-manager logs/events and aborted resources. Verify both `.es` listeners are absent and both `.es` Certificate objects are `NotFound`. If the production Certificate remains after listener removal, delete it manually. Observe another Gateway reconciliation and confirm it is not recreated; then verify its ACME/solver descendants are gone. Keep `.es` TLS Secrets secured and every `.com` resource unchanged. Cleanup and diagnostics must never delay DNS restoration.
 
-### Post-success rollback drill
+### Actual recovery and rollback evidence
 
-After production succeeds but before final acceptance and four-host CI activation, test only the DNS rollback: restore the fresh-export values, verify both authoritative servers, wait the applicable prior-response TTL, and confirm Azure plus `.com` health and unchanged mail records. Reapply the cluster values with equivalent authoritative/TTL checks and confirm Kubernetes serves `.es` with its existing trusted certificate. The deliberate post-success drill leaves Gateway listeners and production certificates in place; the abort-only listener/Certificate removal above does not apply. Run the complete acceptance suite only after the final return to Kubernetes, then restore the original web-record TTLs without changing their values.
+The first aborted attempt restored the fresh-export Azure values with TTL 300, verified both authoritative servers and non-web parity, waited the 300-second cache tail, and confirmed both `.es` URLs served Azure with valid certificates while `.com` remained healthy. This actual TTL-safe recovery is the rollback exercise; the owner explicitly declined another DNS flip, so no redundant drill was performed. Azure bindings still report `Ready`, and the recorded certificate expiry dates remain 2027-05-03 (`www`) and 2027-06-06 (apex).
+
+A later watcher incorrectly waited for a new solver HTTPRoute even though staging became Ready in two seconds by reusing a valid ACME order. The owner explicitly directed continued cluster diagnosis without rollback. Recovery reused the already valid production Let's Encrypt SAN certificate, applied the production listeners and `.es` routes, and verified all four HTTPS hosts, required assets, same-host redirects, and unknown-host rejection. Final public health was established at approximately `2026-12-22T12:01:32Z`, outside the 15-minute budget under that recorded owner exception. Staging Certificate/Secret cleanup completed after production verification, and no private-key material was found.
+
+Trusted deployment [51053428453](https://github.com/gortizfigueroa/gortiz-portfolio/actions/runs/51053428453) subsequently passed the localhost port-forward check and trusted HTTPS/HTML/asset checks through all four hostnames. Final verification left DNS on Kubernetes and did not change or reissue the production Certificate or Secret. Operational evidence is in `$EVIDENCE/staging-diagnosis-and-recovery.md`, `$EVIDENCE/abort-recovery-summary.md`, and `$EVIDENCE/trusted-deploy-verification-summary.txt`.
+
+For a future rollback during the recorded Azure validity window, restore only the fresh-export values and use the authoritative/TTL/client verification sequence above. After that window, treat Azure recovery as a separate custom-domain revalidation/reissuance operation.
 
 ## LoadBalancer cost and IP lifecycle
 
@@ -418,13 +424,15 @@ Use these read-only checks after deployments and after any Cilium or KaaS upgrad
 ```bash
 kubectl --context "$KUBE_CONTEXT" -n networking get gateway public-web
 kubectl --context "$KUBE_CONTEXT" -n networking get service cilium-gateway-public-web
-kubectl --context "$KUBE_CONTEXT" -n networking get certificate guillermo-ortiz-com-tls
+kubectl --context "$KUBE_CONTEXT" -n networking get certificate guillermo-ortiz-com-tls guillermoortiz-es-tls
 kubectl --context "$KUBE_CONTEXT" -n portfolio get httproute
 curl -f https://guillermo-ortiz.com/
 curl -f https://www.guillermo-ortiz.com/
+curl -f https://guillermoortiz.es/
+curl -f https://www.guillermoortiz.es/
 ```
 
-The expected state is one Gateway address, `Accepted=True`, `Programmed=True`, valid listener references, a production Certificate with both DNS names, and HTTP 200 from both hostnames. Routine application CI reconciles only the two portfolio HTTPRoutes; it does not reinstall shared controllers.
+The expected state is one Gateway address, `Accepted=True`, `Programmed=True`, valid listener references, production Certificates with both SANs per domain, and HTTP 200 from all four hostnames. Routine application CI reconciles the four `.com`/`.es` application and redirect HTTPRoutes; it does not reinstall shared controllers.
 
 ## Cilium drift reapplication
 
@@ -481,18 +489,24 @@ Do not delete `networking/cilium-gateway-public-web` during rollback. If the ent
 
 ## Acceptance results (2026-12-22)
 
-The complete acceptance suite passed:
+The final `.com`/`.es` integrated acceptance suite passed with Kubernetes as the active `.es` provider:
 
 | Check | Result |
 |---|---|
-| `guillermo-ortiz.com` HTTPS | HTTP 200 with a trusted production certificate and portfolio HTML |
-| `www.guillermo-ortiz.com` HTTPS | HTTP 200 with a trusted production certificate and portfolio HTML |
-| HTTP-to-HTTPS redirects | Both hostnames return `302` to the same hostname over HTTPS |
-| Unknown host | HTTP 404; TLS/SNI handling rejects the connection rather than serving the portfolio |
-| Shared exposure | Exactly one `LoadBalancer`, `networking/cilium-gateway-public-web`, at `195.15.193.131`; no NodePort Services |
-| Gateway status | `Accepted=True`, `Programmed=True` |
-| Certificate | Production `Ready=True` with both `.com` DNS names |
-| Mail DNS | MX, SPF, DKIM, `autoconfig`, and `autodiscover` match the export on `ns11` and `ns12`; no AAAA, CAA, or DMARC was introduced |
-| Existing production site | Both `.es` URLs return HTTP 200 with valid TLS |
-| Trusted CI deployment | Localhost HTTP 200 and public HTTPS 200 through both `.com` hostnames |
-| Route rollback | Deleting only `portfolio-com` produced HTTPS 404 on both `.com` names; restoring it returned both to HTTP 200 while `195.15.193.131` stayed unchanged. MX, SPF, DKIM, `autoconfig`, `autodiscover`, and the `.es` site remained healthy. |
+| `.es` HTTPS and assets | `guillermoortiz.es` and `www.guillermoortiz.es` return trusted HTTP 200 with expected portfolio HTML, `/og-image.png`, and the CV PDF from `195.15.193.131` |
+| `.com` HTTPS and assets | `guillermo-ortiz.com` and `www.guillermo-ortiz.com` retain trusted HTTP 200 with expected portfolio HTML and both representative assets |
+| HTTP-to-HTTPS redirects | All four hostnames return same-host `302` HTTPS redirects; Envoy includes the default `:443` port in the Location URL |
+| Unknown host | `unknown.example` returns HTTP 404 and is not routed to the portfolio |
+| Final DNS | Both authoritative servers return `.es` apex `A 195.15.193.131` and `www CNAME guillermoortiz.es.` with TTL restored to 3600; `.com` destinations are unchanged |
+| Mail and verification DNS | Compared MX, SPF, DKIM, verification TXT, `autoconfig`, `autodiscover`, NS, and other known non-web values match the fresh baselines on both authoritative servers; no AAAA or CAA was introduced |
+| Gateway and listeners | Gateway is `Accepted=True` and `Programmed=True` at one address; all four HTTPS listeners are `ResolvedRefs=True` |
+| Certificates | Production `guillermoortiz-es-tls` and `guillermo-ortiz-com-tls` are `Ready=True` with the correct Let's Encrypt issuer and both SANs per domain |
+| Application routes | All four `.com`/`.es` application and redirect HTTPRoutes are `Accepted=True` and `ResolvedRefs=True` |
+| Shared exposure | Exactly one `LoadBalancer`, `networking/cilium-gateway-public-web`, at `195.15.193.131`; no NodePort Services; portfolio remains `ClusterIP` |
+| Staging and secret audit | Staging Certificate/Secret and ACME solver resources are absent; no private-key PEM material was found in the repository or operational output |
+| Azure rollback evidence | The actual first abort restored fresh-export values, passed authoritative/non-web checks, and returned both `.es` URLs to trusted Azure HTTPS after the 300-second TTL; bindings remain `Ready` and rollback is time-limited by binding/certificate validity |
+| Trusted CI deployment | Run `51053428453` passed localhost port-forward plus trusted HTTPS, expected HTML, `/og-image.png`, and CV checks through all four public hostnames |
+| Final certificate stability | Final verification caused no production `.es` Certificate or Secret change and left no `.es` Orders or Challenges |
+| Historical `.com` route rollback | Deleting only `portfolio-com` produced HTTPS 404 on both `.com` names; restoring it returned both to HTTP 200 while the shared IP, mail DNS, and `.es` site remained healthy |
+
+Machine-readable and command-output evidence is saved in `$EVIDENCE/final-acceptance.txt`, `dns-final-acceptance.json`, `ttl-restoration-verification.json`, and the final Gateway/Certificate/Route/Service JSON files.

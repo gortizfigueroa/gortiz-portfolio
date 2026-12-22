@@ -8,8 +8,8 @@ The `Deploy portfolio` workflow runs secret-free checks for pull requests. A pus
 2. Records the image's immutable `sha256` digest.
 3. Detects the runner's outbound IP and temporarily adds only that host to the KaaS apiserver IP filter.
 4. Fetches the kubeconfig from Barbican into a private temporary directory.
-5. Applies the namespace and ClusterIP Service, renders the Deployment with that digest, and applies it. It also reconciles only the portfolio HTTPRoute and HTTP redirect, not the shared Gateway or controllers.
-6. Waits up to 180 seconds for rollout, verifies HTTP 200 through a localhost port-forward, and verifies HTTPS 200 through both `guillermo-ortiz.com` and `www.guillermo-ortiz.com`.
+5. Applies the namespace and ClusterIP Service, renders the Deployment with that digest, and applies it. It also reconciles the `.com` and `.es` portfolio HTTPRoutes and HTTP redirects, not the shared Gateway or controllers.
+6. Waits up to 180 seconds for rollout, verifies HTTP 200 through a localhost port-forward, and requires trusted HTTPS 200, expected portfolio HTML, `/og-image.png`, and the CV PDF through `guillermo-ortiz.com`, `www.guillermo-ortiz.com`, `guillermoortiz.es`, and `www.guillermoortiz.es`.
 7. Removes the temporary runner IP filter and credential directory whether the job succeeds or fails. Existing filters are preserved, and a filter-cleanup failure fails the job.
 
 The all-zero digest in `k8s/deployment.yaml` is a placeholder and is never used by CI.
@@ -20,8 +20,10 @@ The portfolio Service remains `ClusterIP`. A shared Cilium Gateway in `networkin
 
 - `https://guillermo-ortiz.com`
 - `https://www.guillermo-ortiz.com`
+- `https://guillermoortiz.es`
+- `https://www.guillermoortiz.es`
 
-The `.es` production site remains on Azure Static Web Apps while the reviewed cutover is prepared. It is not yet served by Kubernetes. The runbook's **Planned `.es` production cutover** section records the fresh Infomaniak exports, old-TTL waiting gate, single-worker go/no-go, 15-minute health-attempt budget, immediate reconciliation-shutdown/DNS abort path, and TTL-dependent recovery tail. Azure remains only a time-limited rollback destination while its custom-domain bindings and certificates remain valid. Gateway bootstrap, Cilium ownership, TLS, DNS, troubleshooting, and route rollback are documented in [the public gateway runbook](public-gateway.md).
+The `.es` production site is served by Kubernetes. The runbook's **`.es` production cutover (active)** section records the fresh Infomaniak exports, old-TTL waiting gate, single-worker go/no-go, staging and production certificate evidence, actual recovery timeline, and rollback verification. Azure remains only a time-limited rollback destination while its custom-domain bindings and certificates remain valid; it is not the active provider. Gateway bootstrap, Cilium ownership, TLS, DNS, troubleshooting, and route rollback are documented in [the public gateway runbook](public-gateway.md).
 
 ## GHCR visibility
 
@@ -49,6 +51,8 @@ In another terminal:
 curl -f http://127.0.0.1:18080/
 curl -f https://guillermo-ortiz.com/
 curl -f https://www.guillermo-ortiz.com/
+curl -f https://guillermoortiz.es/
+curl -f https://www.guillermoortiz.es/
 ```
 
 Stop port-forward with Ctrl-C. The public checks exercise the same ClusterIP Service through the shared Gateway.
