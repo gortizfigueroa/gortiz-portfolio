@@ -187,22 +187,11 @@ npm run build
 
 ### Kubernetes (`pck-cputeag`)
 
-Pushes to `main` build an nginx image, publish it to GHCR, and deploy it to the `portfolio` namespace. The Service remains **ClusterIP** and is exposed through a shared Cilium Gateway at [guillermo-ortiz.com](https://guillermo-ortiz.com), [www.guillermo-ortiz.com](https://www.guillermo-ortiz.com), [guillermoortiz.es](https://guillermoortiz.es), and [www.guillermoortiz.es](https://www.guillermoortiz.es). Trusted deployments verify portfolio HTML and representative assets through all four HTTPS hostnames in addition to the localhost port-forward check. Azure Static Web Apps is retained only as a time-limited `.es` rollback destination while its bindings and certificates remain valid. See [deployment and rollback](docs/deployment.md) and the [public gateway runbook](docs/public-gateway.md).
+Pushes to `main` build and publish an immutable image to GHCR and request a platform release. **A successful portfolio workflow run means only that the image was published and the release was requested; it does not mean the platform rollout or public verification succeeded.** Deployment status is tracked by the `Release application` workflow in [cluster-platform](https://github.com/gortizfigueroa/cluster-platform).
 
-The full admin kubeconfig is stored in Infomaniak Public Cloud Barbican. GitHub Actions stores only the `OS_AUTH_URL`, `OS_REGION_NAME`, `OS_APPLICATION_CREDENTIAL_ID`, and `OS_APPLICATION_CREDENTIAL_SECRET` credentials used to retrieve it. The OpenStack credential is read-only and restricted to the one Barbican secret; the retrieved Kubernetes credential nevertheless has cluster-admin privileges.
+The platform repository owns the cluster manifests, shared routing, credentials, and verification. The Service remains **ClusterIP** and is exposed through the shared Cilium Gateway at [guillermo-ortiz.com](https://guillermo-ortiz.com), [www.guillermo-ortiz.com](https://www.guillermo-ortiz.com), [guillermoortiz.es](https://guillermoortiz.es), and [www.guillermoortiz.es](https://www.guillermoortiz.es). Azure Static Web Apps remains only a time-limited `.es` rollback destination while its bindings and certificates remain valid.
 
-Because the KaaS apiserver uses an IP allowlist, the deploy job detects its runner's outbound IP, temporarily adds that single host to the filter through the Infomaniak API, and removes it on every exit path. This uses the `INFOMANIAK_TOKEN` secret and the non-secret `INFOMANIAK_PUBLIC_CLOUD_ID`, `INFOMANIAK_PROJECT_ID`, and `INFOMANIAK_KAAS_ID` variables. A cleanup failure fails the job rather than leaving an unreported runner allowance.
-
-For local access, install `kubectl`, `python3`, `python-openstackclient`, and `python-barbicanclient`, then configure the `openstack` cloud in `~/.config/openstack/clouds.yaml` (mode `0600`). Run:
-
-```bash
-OS_CLOUD=openstack scripts/install-kubeconfig.sh --set-current
-kubectl --context pck-cputeag-admin@pck-cputeag get ns
-```
-
-The installer preserves unrelated config entries, backs up an existing config, validates the merged file, and installs it atomically. `scripts/fetch-kubeconfig.sh` prints the path of a private temporary file; its caller must delete that file and parent directory after use. The original admin kubeconfig is retained locally at `~/.kube/pck-cputeag.orig` (mode `0600`), outside this repository.
-
-> **Accepted credential-exposure risk:** during initial cluster setup, the current kubeconfig private key was printed into an AI assistant session transcript. The owner chose to retain this credential. Follow the [rotation runbook](docs/rotation.md) to replace it, and use the provider's revocation process if compromise is suspected.
+Platform operations, routing rollback, and credential rotation are documented in the platform repository's [deployment](https://github.com/gortizfigueroa/cluster-platform/blob/main/docs/deployment.md), [public gateway](https://github.com/gortizfigueroa/cluster-platform/blob/main/docs/public-gateway.md), and [rotation](https://github.com/gortizfigueroa/cluster-platform/blob/main/docs/rotation.md) runbooks.
 
 ## 📊 Performance Optimization
 

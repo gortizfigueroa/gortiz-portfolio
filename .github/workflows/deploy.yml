@@ -3,6 +3,8 @@ name: Deploy portfolio
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -47,127 +49,44 @@ jobs:
           push: true
           tags: ghcr.io/gortizfigueroa/gortiz-portfolio:${{ github.sha }}
 
-  deploy:
-    name: Deploy to pck-cputeag
-    if: ${{ false }} # Legacy writer disabled during platform cutover
+  release-request:
+    name: Request platform release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: publish
     runs-on: ubuntu-latest
+    environment: release-request
     concurrency:
-      group: deploy-portfolio
+      group: release-request-portfolio
       cancel-in-progress: false
-    env:
-      IMAGE: ${{ needs.publish.outputs.image }}
-      OS_AUTH_TYPE: v3applicationcredential
-      OS_AUTH_URL: ${{ secrets.OS_AUTH_URL }}
-      OS_REGION_NAME: ${{ secrets.OS_REGION_NAME }}
-      OS_APPLICATION_CREDENTIAL_ID: ${{ secrets.OS_APPLICATION_CREDENTIAL_ID }}
-      OS_APPLICATION_CREDENTIAL_SECRET: ${{ secrets.OS_APPLICATION_CREDENTIAL_SECRET }}
-      INFOMANIAK_TOKEN: ${{ secrets.INFOMANIAK_TOKEN }}
-      INFOMANIAK_PUBLIC_CLOUD_ID: ${{ vars.INFOMANIAK_PUBLIC_CLOUD_ID }}
-      INFOMANIAK_PROJECT_ID: ${{ vars.INFOMANIAK_PROJECT_ID }}
-      INFOMANIAK_KAAS_ID: ${{ vars.INFOMANIAK_KAAS_ID }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Install kubectl
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: gortizfigueroa
+          repositories: cluster-platform
+          permission-actions: write
+          permission-metadata: read
+      - name: Request platform release
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          IMAGE: ${{ needs.publish.outputs.image }}
+          SOURCE_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/bin"
-          version=v1.37.2
-          base="https://dl.k8s.io/release/$version/bin/linux/amd64"
-          curl -fsSL "$base/kubectl" -o "$RUNNER_TEMP/bin/kubectl"
-          curl -fsSL "$base/kubectl.sha256" -o "$RUNNER_TEMP/kubectl.sha256"
-          printf '%s  %s\n' "$(cat "$RUNNER_TEMP/kubectl.sha256")" "$RUNNER_TEMP/bin/kubectl" | sha256sum --check
-          chmod +x "$RUNNER_TEMP/bin/kubectl"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: Install OpenStack CLI
-        run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/openstack-venv"
-          "$RUNNER_TEMP/openstack-venv/bin/pip" install --disable-pip-version-check \
-            python-openstackclient python-barbicanclient
-          echo "$RUNNER_TEMP/openstack-venv/bin" >> "$GITHUB_PATH"
-      - name: Deploy and verify
-        run: |
-          set -euo pipefail
-          workdir="$(mktemp -d "$RUNNER_TEMP/portfolio-deploy.XXXXXX")"
-          port_forward_pid=""
-          runner_ip=""
-          cleanup() {
-            status=$?
-            set +e
-            if [[ -n "$port_forward_pid" ]]; then kill "$port_forward_pid" 2>/dev/null || true; fi
-            if [[ -n "$runner_ip" ]]; then
-              if ! scripts/kaas-ip-filter.py remove "$runner_ip"; then
-                echo "Failed to remove temporary runner IP filter: $runner_ip" >&2
-                status=1
-              fi
-            fi
-            rm -rf "$workdir"
-            exit "$status"
+          gh api --method POST \
+            repos/gortizfigueroa/cluster-platform/actions/workflows/release-application.yml/dispatches \
+            --input - <<JSON
+          {
+            "ref": "main",
+            "inputs": {
+              "application": "portfolio",
+              "source_repository": "${{ github.repository }}",
+              "source_ref": "${{ github.ref }}",
+              "source_sha": "${SOURCE_SHA}",
+              "image": "${IMAGE}"
+            }
           }
-          trap cleanup EXIT
-
-          runner_ip="$(scripts/kaas-ip-filter.py add)"
-          printf 'Temporary runner filter added: %s\n' "$runner_ip"
-          fetched="$(scripts/fetch-kubeconfig.sh)"
-          export KUBECONFIG="$workdir/kubeconfig"
-          mv "$fetched" "$KUBECONFIG"
-          rmdir "$(dirname "$fetched")"
-          chmod 600 "$KUBECONFIG"
-
-          for attempt in {1..24}; do
-            if kubectl get --raw=/version --request-timeout=5s >/dev/null 2>&1; then break; fi
-            sleep 5
-          done
-          kubectl get --raw=/version --request-timeout=10s >/dev/null
-
-          previous_image="$(kubectl -n portfolio get deployment portfolio \
-            -o jsonpath='{.spec.template.spec.containers[?(@.name=="portfolio")].image}' 2>/dev/null || true)"
-          if [[ -n "$previous_image" ]]; then printf 'Previous image: %s\n' "$previous_image"; fi
-
-          kubectl apply -f k8s/namespace.yaml
-          kubectl apply -f k8s/service.yaml
-          awk -v image="$IMAGE" '/^          image: / { $0 = "          image: " image } { print }' \
-            k8s/deployment.yaml | kubectl apply -f -
-          kubectl -n portfolio rollout status deployment/portfolio --timeout=180s
-          kubectl apply -f k8s/networking/portfolio-httproute.yaml
-          kubectl apply -f k8s/networking/portfolio-http-redirect.yaml
-          kubectl apply -f k8s/networking/portfolio-es-httproute.yaml
-          kubectl apply -f k8s/networking/portfolio-es-http-redirect.yaml
-
-          port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
-          kubectl -n portfolio port-forward --address 127.0.0.1 "svc/portfolio" "$port:80" \
-            >"$workdir/port-forward.log" 2>&1 &
-          port_forward_pid=$!
-          private_verified=false
-          for attempt in {1..30}; do
-            if curl -fsS "http://127.0.0.1:$port/" >/dev/null; then
-              echo "Deployment returned HTTP 200 through localhost port-forward"
-              private_verified=true
-              break
-            fi
-            sleep 1
-          done
-          if [[ "$private_verified" != 'true' ]]; then
-            cat "$workdir/port-forward.log"
-            echo "Deployment did not respond through localhost port-forward" >&2
-            exit 1
-          fi
-
-          for hostname in guillermo-ortiz.com www.guillermo-ortiz.com guillermoortiz.es www.guillermoortiz.es; do
-            public_verified=false
-            for attempt in {1..30}; do
-              if curl -fsS "https://$hostname/" | grep -q 'Guillermo Ortiz Portfolio - Head of Engineering' \
-                && curl -fsS -o /dev/null "https://$hostname/og-image.png" \
-                && curl -fsS -o /dev/null "https://$hostname/Guillermo%20Ortiz%20-%20CV%202025_eng.pdf"; then
-                echo "Deployment returned trusted HTTPS 200, portfolio HTML, and assets through $hostname"
-                public_verified=true
-                break
-              fi
-              sleep 2
-            done
-            if [[ "$public_verified" != 'true' ]]; then
-              echo "Deployment did not return portfolio HTML and assets through $hostname" >&2
-              exit 1
-            fi
-          done
+          JSON
+          printf 'Platform release requested for %s\n' "$SOURCE_SHA"
