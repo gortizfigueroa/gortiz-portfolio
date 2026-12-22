@@ -44,15 +44,19 @@ The Kubernetes manifests SHALL create a dedicated namespace, a single-replica De
 - **THEN** the Service remains ClusterIP with no NodePort and is publicly reachable only through the shared Gateway
 
 ### Requirement: CI builds PRs without secrets and deploys only trusted code
-Pull requests SHALL run build/lint/typecheck without any secrets or deployment credentials; deployment SHALL occur only from pushes to `main` (trusted context), with the kubeconfig fetched at runtime into a private temp dir outside the checkout and cleaned up on all exit paths.
+Application pull requests SHALL run build/lint/typecheck without secrets or deployment credentials. Trusted application CI on `main` SHALL publish the immutable image and request a platform release without fetching a kubeconfig. The platform deploy job SHALL fetch the kubeconfig at runtime into a private temp dir outside its checkout and clean it up on all exit paths.
 
 #### Scenario: PR from a fork
-- **WHEN** a fork opens a pull request
-- **THEN** the workflow builds and tests but cannot read deployment secrets and does not deploy
+- **WHEN** a fork opens a pull request in the application repository
+- **THEN** the workflow builds and tests but cannot read deployment credentials, request a trusted release, or deploy
 
 #### Scenario: Main push deploy
-- **WHEN** a commit lands on `main` and the build succeeds
-- **THEN** the deploy job fetches the kubeconfig, applies manifests, waits for rollout, and cleans up
+- **WHEN** a commit lands on the application repository's `main` branch and the build succeeds
+- **THEN** application CI publishes the image digest and sends only the registered release metadata to the platform without applying manifests or fetching cluster credentials
+
+#### Scenario: Platform accepts the release
+- **WHEN** the protected platform deployment path validates the release request
+- **THEN** it fetches the kubeconfig, applies the platform-owned portfolio configuration with the requested digest, waits for rollout, performs verification, and cleans up credentials
 
 ### Requirement: CI runner apiserver access is temporary
 The deploy job SHALL allow only its detected runner host in the KaaS IP filter, SHALL preserve all existing entries, and SHALL remove exactly that host on success and failure; failed removal SHALL fail the job.
